@@ -11,9 +11,17 @@ metadata:
 spec:
   restartPolicy: Never
   automountServiceAccountToken: false
+  securityContext:
+    {{- include "tracepcap.restrictedPod" . | nindent 4 }}
+    {{- if not .Values.openshift.enabled }}
+    # busybox runs as root unless told otherwise; OpenShift assigns a UID itself.
+    runAsUser: 65534
+    {{- end }}
   containers:
     - name: smoke
       image: {{ include "tracepcap.image" (dict "ctx" . "image" .Values.utilityImage) | quote }}
+      securityContext:
+        {{- include "tracepcap.restrictedContainer" . | nindent 8 }}
       command:
         - sh
         - -c

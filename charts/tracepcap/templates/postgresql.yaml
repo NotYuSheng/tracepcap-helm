@@ -22,10 +22,19 @@ spec:
       {{- include "tracepcap.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ include "tracepcap.serviceAccountName" . }}
       automountServiceAccountToken: false
+      {{- if .Values.openshift.enabled }}
+      # The official image runs as any UID; OpenShift assigns one, and an fsGroup for the volume.
+      securityContext:
+        {{- include "tracepcap.restrictedPod" . | nindent 8 }}
+      {{- end }}
       containers:
         - name: postgresql
           image: {{ include "tracepcap.image" (dict "ctx" . "image" $p.image) | quote }}
           imagePullPolicy: {{ $p.image.pullPolicy }}
+          {{- if .Values.openshift.enabled }}
+          securityContext:
+            {{- include "tracepcap.restrictedContainer" . | nindent 12 }}
+          {{- end }}
           # Bounds parallel-query shared memory to fit shmSize (see the Compose file's notes).
           args:
             - -c

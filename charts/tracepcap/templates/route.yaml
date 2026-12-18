@@ -1,0 +1,28 @@
+{{- if .Values.route.enabled }}
+# An OpenShift Route to the frontend (#383): the only entry point, as the Ingress is elsewhere.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "tracepcap.fullname" . }}
+  labels:
+    {{- include "tracepcap.componentLabels" (dict "ctx" . "component" "frontend") | nindent 4 }}
+  annotations:
+    {{- with .Values.route.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with .Values.route.host }}
+  host: {{ . | quote }}
+  {{- end }}
+  to:
+    kind: Service
+    name: {{ include "tracepcap.frontend.fullname" . }}
+    weight: 100
+  port:
+    targetPort: http
+  {{- with .Values.route.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  wildcardPolicy: None
+{{- end }}

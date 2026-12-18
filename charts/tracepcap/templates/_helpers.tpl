@@ -174,3 +174,28 @@ else generate. (dict "ctx" $ "secret" <name> "key" <key> "value" <explicit value
 {{- define "tracepcap.llm.secretName" -}}
 {{- .Values.backend.llm.existingSecret | default (printf "%s-llm" (include "tracepcap.fullname" .)) -}}
 {{- end }}
+
+{{/*
+OpenShift's restricted policy (#383): no root, no fixed UIDs (the platform assigns them from the
+namespace's range), all capabilities dropped. Pod- and container-level contexts for that mode.
+*/}}
+{{- define "tracepcap.restrictedPod" -}}
+runAsNonRoot: true
+seccompProfile:
+  type: RuntimeDefault
+{{- end }}
+
+{{- define "tracepcap.restrictedContainer" -}}
+allowPrivilegeEscalation: false
+capabilities:
+  drop: [ALL]
+{{- end }}
+
+{{/* The port nginx listens on: 8080 when it runs as a non-root user (it can't bind below 1024). */}}
+{{- define "tracepcap.frontend.port" -}}
+{{- if .Values.openshift.enabled }}8080{{ else }}80{{ end }}
+{{- end }}
+
+{{- define "tracepcap.virustotal.secretName" -}}
+{{- .Values.backend.fileScan.virustotal.existingSecret | default (printf "%s-virustotal" (include "tracepcap.fullname" .)) }}
+{{- end }}

@@ -35,9 +35,14 @@ spec:
       {{- with $b.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}
+      {{- if .Values.openshift.enabled }}
+      securityContext:
+        {{- include "tracepcap.restrictedPod" . | nindent 8 }}
+      {{- else }}
       {{- with $b.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- end }}
       # Compose's depends_on/service_healthy: hold the backend until PostgreSQL and object storage
       # accept connections, so a fresh install doesn't crash-loop through Flyway.
@@ -61,7 +66,9 @@ spec:
                 echo "$target is up"
               done
           securityContext:
+            {{- if not .Values.openshift.enabled }}
             runAsUser: 65534
+            {{- end }}
             runAsNonRoot: true
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -74,9 +81,14 @@ spec:
         - name: backend
           image: {{ include "tracepcap.image" (dict "ctx" . "image" $b.image) | quote }}
           imagePullPolicy: {{ $b.image.pullPolicy }}
+          {{- if .Values.openshift.enabled }}
+          securityContext:
+            {{- include "tracepcap.restrictedContainer" . | nindent 12 }}
+          {{- else }}
           {{- with $b.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- end }}
           ports:
             - name: http
@@ -161,6 +173,34 @@ spec:
               value: {{ $b.retention.monitorFileHours | quote }}
             - name: PACKET_RETENTION_HOURS
               value: {{ $b.retention.packetHours | quote }}
+            # File scanning (#1488): ClamAV, YARA and VirusTotal; each off unless set.
+            {{- with $b.fileScan }}
+            - name: FILE_SCAN_CLAMAV_ENABLED
+              value: {{ .clamav.enabled | quote }}
+            {{- if .clamav.enabled }}
+            - name: FILE_SCAN_CLAMAV_HOST
+              value: {{ .clamav.host | quote }}
+            - name: FILE_SCAN_CLAMAV_PORT
+              value: {{ .clamav.port | quote }}
+            {{- end }}
+            {{- if .yara.rulesPath }}
+            - name: YARA_RULES_PATH
+              value: {{ .yara.rulesPath | quote }}
+            {{- end }}
+            - name: FILE_SCAN_VIRUSTOTAL_ENABLED
+              value: {{ .virustotal.enabled | quote }}
+            {{- if .virustotal.enabled }}
+            - name: VIRUSTOTAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tracepcap.virustotal.secretName" $ }}
+                  key: {{ .virustotal.existingSecretKey }}
+            - name: VIRUSTOTAL_REQUESTS_PER_MINUTE
+              value: {{ .virustotal.requestsPerMinute | quote }}
+            - name: VIRUSTOTAL_REQUESTS_PER_DAY
+              value: {{ .virustotal.requestsPerDay | quote }}
+            {{- end }}
+            {{- end }}
             - name: SURICATA_ENABLED
               value: {{ $b.suricata.enabled | quote }}
             - name: SURICATA_WARM_ENGINE_ENABLED
