@@ -25,6 +25,10 @@ spec:
       # Chainguard's MinIO runs as 65532; fsGroup hands it the volume (the Compose stack needs a
       # one-shot chown container for the same thing).
       securityContext:
+        {{- if .Values.openshift.enabled }}
+        # OpenShift assigns the UID and fsGroup from the namespace's range.
+        {{- include "tracepcap.restrictedPod" . | nindent 8 }}
+        {{- else }}
         runAsUser: 65532
         runAsGroup: 65532
         runAsNonRoot: true
@@ -32,6 +36,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
+        {{- end }}
       containers:
         - name: minio
           image: {{ include "tracepcap.image" (dict "ctx" . "image" $m.image) | quote }}

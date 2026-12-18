@@ -34,6 +34,14 @@ spec:
               {{- include "tracepcap.componentSelectorLabels" (dict "ctx" . "component" "frontend") | nindent 14 }}
       ports:
         - port: http
+    {{- if .Values.metrics.serviceMonitor.enabled }}
+    # Prometheus, from the monitoring namespace only (#377).
+    - from:
+        - namespaceSelector:
+            {{- toYaml .Values.metrics.scraperNamespaceSelector | nindent 12 }}
+      ports:
+        - port: http
+    {{- end }}
 {{- range $c := list "postgresql" "minio" }}
 {{- if (index $.Values $c).enabled }}
 ---
