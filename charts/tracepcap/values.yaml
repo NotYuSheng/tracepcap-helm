@@ -107,6 +107,28 @@ backend:
     # and falls back to the built-in rules if it won't load. Empty: the built-in rules.
     rulesVolume: {}
 
+  # File scanning of what analysis extracts (#1488). Each is off unless set here.
+  fileScan:
+    clamav:
+      # -- A clamd to ask (it isn't deployed by this chart), e.g. the clamav/clamav image.
+      enabled: false
+      host: ""
+      port: 3310
+    yara:
+      # -- A directory of .yar rules in the container (mount one with extraVolumes); empty keeps
+      # the rules built into the image.
+      rulesPath: ""
+    virustotal:
+      # -- Looks up only the SHA-256 of extracted files, never the files; needs outbound access.
+      enabled: false
+      # -- Ignored when existingSecret is set.
+      apiKey: ""
+      existingSecret: ""
+      existingSecretKey: virustotal-api-key
+      # -- The free API allows 4 a minute and 500 a day.
+      requestsPerMinute: 4
+      requestsPerDay: 500
+
   # -- Max packets per upload (MAX_UPLOAD_PACKETS); 0 disables. Raise together with
   # postgresql.shmSize and postgresql.config.workMem.
   maxUploadPackets: 2000000
@@ -202,6 +224,40 @@ frontend:
   tolerations: []
   affinity: {}
   extraEnv: {}
+
+## OpenShift (#383): its restricted policy runs every container as a random non-root UID. On,
+## pods run non-root with every capability dropped and no fixed UIDs (the platform assigns them
+## and the volumes' fsGroup), and nginx listens on 8080. Needs TracePcap images that run as any
+## user (the release after 2026-12-18). Pair it with route.enabled instead of ingress.
+openshift:
+  enabled: false
+
+## An OpenShift Route to the frontend, instead of an Ingress.
+route:
+  enabled: false
+  # -- Empty lets OpenShift name it (<name>-<namespace>.<apps domain>).
+  host: ""
+  annotations:
+    # Uploads are large and analysis requests long-running.
+    haproxy.router.openshift.io/timeout: 960s
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+
+## Prometheus metrics (#377): the backend serves /actuator/prometheus.
+metrics:
+  serviceMonitor:
+    # -- A ServiceMonitor for the Prometheus Operator (on OpenShift, user workload monitoring).
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    # -- Labels your Prometheus selects ServiceMonitors by.
+    labels: {}
+  # -- With networkPolicy on, the namespaces Prometheus scrapes from. On OpenShift:
+  # {matchLabels: {kubernetes.io/metadata.name: openshift-user-workload-monitoring}}.
+  scraperNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: monitoring
 
 ## The only entry point users need: everything (UI, /api, Swagger) goes through the frontend.
 ingress:

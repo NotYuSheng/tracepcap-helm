@@ -75,11 +75,42 @@ test-loads it, and uses the built-in rules if it won't load.
 - The backend's entrypoint starts as root, then drops to an unprivileged user with `gosu`. So
   it meets the `baseline` Pod Security Standard but not `restricted`. Its capabilities are
   limited to the five the entrypoint needs. MinIO and the init container run as non-root with a
-  read-only root filesystem.
+  read-only root filesystem. With `openshift.enabled` (and images that run as any user) every
+  pod meets `restricted` instead; see [OpenShift](#openshift).
 - Generated PostgreSQL and MinIO passwords persist across upgrades and are kept on uninstall
   (`helm.sh/resource-policy: keep`), as are the PVCs, so a reinstall reattaches to its data.
 - Login (Keycloak/OIDC) is not wired up yet: TracePcap compiles auth into the frontend image at
   build time, and no auth-enabled image is published.
+
+### OpenShift
+
+`openshift.enabled=true` fits OpenShift's `restricted` policy: every pod runs non-root with all
+capabilities dropped and no fixed UIDs (the platform assigns them, and the volumes' fsGroup), and
+nginx listens on 8080. Expose it with a Route rather than an Ingress:
+
+```bash
+helm install tracepcap oci://ghcr.io/notyusheng/charts/tracepcap -n tracepcap --create-namespace \
+  --set openshift.enabled=true --set route.enabled=true \
+  --set backend.llm.baseUrl=http://<inference-host>:1234/v1
+```
+
+It needs TracePcap images that run as any user, from the release after 2026-12-18: set
+`backend.image.tag` and `frontend.image.tag` to one until the chart's `appVersion` moves past it.
+
+### Metrics
+
+The backend serves Prometheus metrics at `/actuator/prometheus`: JVM, HTTP and database pool, plus
+TracePcap's own (the analysis queue, captures by status, bytes stored, AI jobs).
+`metrics.serviceMonitor.enabled=true` adds a ServiceMonitor for the Prometheus Operator (on
+OpenShift, user workload monitoring); with `networkPolicy.enabled`, only
+`metrics.scraperNamespaceSelector`'s namespaces may scrape it.
+
+### File scanning
+
+`backend.fileScan` turns on scanning of extracted files: a ClamAV daemon you run (`clamav.host`),
+your own YARA rules (`yara.rulesPath`, mounted with `extraVolumes`), and VirusTotal lookups by
+SHA-256 only (`virustotal.apiKey` or `existingSecret`; needs outbound access, so leave it off
+air-gapped).
 
 ## Development
 
