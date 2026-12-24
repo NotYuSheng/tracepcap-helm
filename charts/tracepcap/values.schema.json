@@ -182,6 +182,13 @@
             },
             "warmEngine": {
               "type": "boolean"
+            },
+            "rulesetStaleDays": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "rulesVolume": {
+              "type": "object"
             }
           }
         },
